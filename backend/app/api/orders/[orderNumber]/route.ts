@@ -3,6 +3,7 @@ import { fail, ok } from '@/lib/api-helpers'
 import { parseMeasurements } from '@/lib/cart'
 import { paystackConfigured, stripeConfigured, verifyPaystack, verifyStripe } from '@/lib/payments'
 import { settleGatewayPayment } from '@/lib/order-settle'
+import { checkIpRateLimit, clientKey } from '@/lib/rate-limit'
 
 /**
  * GET /api/orders/[orderNumber]?email=… — order lookup by number.
@@ -19,10 +20,18 @@ import { settleGatewayPayment } from '@/lib/order-settle'
  * every lookup re-checks the gateway by its stored reference and settles
  * (PAID + confirmation email) on a late confirmation. Best-effort: a gateway
  * hiccup never fails the lookup itself.
+ *
+ * Rate-limited per network (60 lookups / hour): order numbers are
+ * near-enumerable, so an unthrottled lookup walks the reduced tracking view
+ * of every order.
  */
 export async function GET(req: Request, { params }: { params: Promise<{ orderNumber: string }> }) {
   const { orderNumber } = await params
   const email = new URL(req.url).searchParams.get('email')?.trim().toLowerCase() || ''
+
+  if (!checkIpRateLimit(`order-lookup:${clientKey(req)}`, 60, 60 * 60 * 1000)) {
+    return fail(429, 'Too many lookups from this network — please try again later.')
+  }
 
   const order = await getOrderByNumber(orderNumber)
   if (!order) return fail(404, 'Order not found')

@@ -31,15 +31,20 @@ const nextConfig: NextConfig = {
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=()" },
           { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
-          // Report-Only first: collect violations for a week, then flip to
-          // enforcement once the report log is clean. Next.js needs
-          // unsafe-inline/unsafe-eval without a nonce pipeline.
+          // Enforced. Audited against the storefront: self-hosted media plus
+          // Cloudinary and Unsplash images, the backend and Cloudinary's API
+          // for fetches, no third-party scripts or frames (payment is a hosted
+          // redirect). Product media URLs are stored absolute on the canonical
+          // domain, so it is listed explicitly — 'self' alone would blank the
+          // gallery on local dev and preview deployments. Next.js needs
+          // unsafe-inline/unsafe-eval without a nonce pipeline. To roll back,
+          // rename the header to Content-Security-Policy-Report-Only.
           {
-            key: "Content-Security-Policy-Report-Only",
+            key: "Content-Security-Policy",
             value: [
               "default-src 'self'",
-              "img-src 'self' data: blob: https://res.cloudinary.com https://images.unsplash.com",
-              "media-src 'self' https://res.cloudinary.com",
+              "img-src 'self' data: blob: https://www.stylesence.com https://res.cloudinary.com https://images.unsplash.com",
+              "media-src 'self' https://www.stylesence.com https://res.cloudinary.com",
               "style-src 'self' 'unsafe-inline'",
               "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
               "font-src 'self' data:",

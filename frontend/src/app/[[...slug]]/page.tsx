@@ -34,6 +34,18 @@ async function productSnapshot(slug: string): Promise<{ name?: string; image?: s
   }
 }
 
+/** Whether a journal article exists and is published — memoized likewise. */
+async function journalExists(slug: string): Promise<boolean> {
+  try {
+    const res = await fetch(`${BACKEND}/api/journal/${encodeURIComponent(slug)}`, {
+      next: { revalidate: 3600 },
+    })
+    return res.ok
+  } catch {
+    return false
+  }
+}
+
 export async function generateMetadata({
   params,
 }: {
@@ -55,6 +67,8 @@ export async function generateMetadata({
       }
     case 'shop':
       return pageMetadata({ title: 'Shop the Collection', description: 'Ready-to-wear and made-to-order pieces — silk coordinates, gowns and hand-woven Aso Oke, cut to your measurements.', path, noindex })
+    // Unknown slugs render the SPA's "not found" state under a 200, so they
+    // are kept out of the index here rather than by a status code.
     case 'product': {
       if (!s1) return pageMetadata({ title: 'Piece', description: 'Made-to-order luxury womenswear by Style Sence.', path, noindex: true })
       const product = await productSnapshot(s1)
@@ -65,15 +79,22 @@ export async function generateMetadata({
           ? `${name} — made to order in Lagos, cut to your measurements and delivered worldwide.`
           : 'Made-to-order luxury womenswear by Style Sence.',
         path,
-        noindex,
+        noindex: noindex || !name,
         image: product?.image,
         imageAlt: name ? `${name} by Style Sence` : undefined,
       })
     }
     case 'wishlist':
       return pageMetadata({ title: 'Wishlist', description: 'Pieces saved for later.', path, noindex: true })
-    case 'journal':
-      return pageMetadata({ title: s1 ? 'Journal' : 'The Journal', description: 'Atelier notes, styling stories and craft from the Style Sence studio.', path, noindex })
+    case 'journal': {
+      if (!s1) return pageMetadata({ title: 'The Journal', description: 'Atelier notes, styling stories and craft from the Style Sence studio.', path, noindex })
+      return pageMetadata({
+        title: 'Journal',
+        description: 'Atelier notes, styling stories and craft from the Style Sence studio.',
+        path,
+        noindex: noindex || !(await journalExists(s1)),
+      })
+    }
     case 'about':
       return pageMetadata({ title: 'About Style Sence', description: 'The house, the atelier and the hands behind every made-to-order piece.', path, noindex })
     case 'help':

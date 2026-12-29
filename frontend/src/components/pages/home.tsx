@@ -101,7 +101,9 @@ export function HomePage() {
   const { format } = useMoney()
 
   useEffect(() => {
-    document.title = 'Style Sence by SKR — Modern Womenswear'
+    // Matches the root layout's default title, which is what crawlers and
+    // link previews see for "/".
+    document.title = 'Style Sence by SKR — Made-to-Order Womenswear, Lagos'
   }, [])
 
   const { data: newArrivals, isLoading: loadingNew } = useQuery({
