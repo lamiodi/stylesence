@@ -1,11 +1,13 @@
 'use client'
 
 import { useMemo } from 'react'
+import { useQueries } from '@tanstack/react-query'
 import { History } from 'lucide-react'
 import { Link } from '@/lib/router'
 import { useMoney } from '@/lib/store/currency'
 import { useMounted } from '@/hooks/use-mounted'
-import { useRecentlyViewed } from '@/lib/store/recently-viewed'
+import { useRecentlyViewed, type RecentItem } from '@/lib/store/recently-viewed'
+import type { ProductDetail } from '@/lib/types'
 import { ProductImage } from './price'
 import { Reveal } from './reveal'
 
@@ -26,10 +28,48 @@ export function RecentlyViewedStrip({
   const items = useRecentlyViewed((s) => s.items)
   const { format } = useMoney()
 
-  const visible = useMemo(
-    () => items.filter((i) => i.slug !== excludeSlug).slice(0, 8),
-    [items, excludeSlug],
-  )
+  // Saved entries are snapshots from the moment they were viewed. Re-read each
+  // piece from the catalogue — the product page's own query key, so the fetch
+  // is shared and cached — so a piece whose photos were added or replaced
+  // since heals itself instead of sitting on the placeholder.
+  const live = useQueries({
+    queries: items.map((item) => ({
+      queryKey: ['product', item.slug],
+      queryFn: async () => {
+        const res = await fetch(`/api/products/${encodeURIComponent(item.slug)}`)
+        if (!res.ok) throw new Error(res.status === 404 ? 'Not found' : 'Unavailable')
+        return (await res.json()) as {
+          product: Pick<ProductDetail, 'name' | 'price' | 'images'>
+        }
+      },
+      retry: false,
+      staleTime: 5 * 60_000,
+    })),
+  })
+
+  const visible = useMemo<RecentItem[]>(() => {
+    const bySlug = new Map(items.map((item, i) => [item.slug, live[i]]))
+    return items
+      .filter((item) => item.slug !== excludeSlug)
+      .flatMap((item) => {
+        const result = bySlug.get(item.slug)
+        // No longer in the catalogue — leave it out.
+        if (result?.isError && result.error?.message === 'Not found') return []
+        // Until the live record arrives, the saved snapshot shows as before.
+        const product = result?.data?.product
+        if (!product) return [item]
+        return [
+          {
+            ...item,
+            name: product.name,
+            price: product.price,
+            primaryImage: product.images[0]?.url ?? null,
+            secondaryImage: product.images[1]?.url ?? null,
+          },
+        ]
+      })
+      .slice(0, 8)
+  }, [items, live, excludeSlug])
 
   if (!mounted || visible.length === 0) return null
 
